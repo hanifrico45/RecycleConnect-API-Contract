@@ -18,7 +18,7 @@ The current auth routes do not use Supabase Auth: Google sign-in and email/passw
 
 Roles are `HOUSEHOLD`, `ESTATE`, `COLLECTOR`, and `ADMIN`. On the frontend's **Continue as** screen, **Estate Manager** creates an `ESTATE` account and uses the existing household onboarding and dashboard pages. The existing `ESTATE` backend behavior schedules the first recurring pickup for Saturday at 9:00 AM and keeps later recurring pickups weekly. Household and estate users share onboarding and pickup API operations; no Estate Manager-specific API route is added. Collector routes require `COLLECTOR`; map, status, and weigh routes additionally require approved collector KYC. Admin routes require `ADMIN`. The Google signup route permits new `HOUSEHOLD`, `ESTATE`, and `COLLECTOR` accounts; it does not create a new admin account.
 
-`POST /v1/auth/otp/verify` requires a collector JWT. The OTP is hard-coded to `123456` in the current backend and is a development/demo behavior, not a real verification service.
+`POST /v1/auth/otp/verify` requires a collector JWT. The backend currently returns `503` until an SMS provider is configured; it does not accept a pretend fixed OTP. KYC submission stays unavailable until the collector's phone has been verified by a real provider.
 
 The email/password signup route stores phone numbers without spaces, parentheses, periods, or dashes. It accepts 7–15 digits with an optional leading `+`, fitting the current `users.phone` column limit.
 
@@ -42,12 +42,13 @@ Examples:
 
 ## Implemented route inventory
 
-All versioned paths below are under `/v1`. The frontend screens use the existing paths listed here; the latest collection and collector screen updates add no API paths.
+All versioned paths below are under `/v1`. The local frontend and backend updates use the routes listed here. New local backend routes are marked as pending push and deployment in [`BACKEND-PARITY.md`](BACKEND-PARITY.md).
 
 | Method and path | Permission | Purpose |
 | --- | --- | --- |
 | `POST /auth/google` | Public | Google sign-in and account creation |
-| `POST /auth/otp/verify` | Collector JWT | Verify demo OTP and save phone |
+| `POST /auth/otp/verify` | Collector JWT | Verify phone when an SMS provider is configured; currently returns `503` |
+| `PATCH /auth/password` | Any authenticated role | Change the current account password after verifying the current password |
 | `GET /users/profile` | Any authenticated role | Read the caller's profile and a one-hour signed avatar URL |
 | `PUT /users/profile/avatar` | Any authenticated role | Store the caller's JPEG, PNG, or WebP avatar in the private Supabase Storage bucket (2 MB max) |
 | `PATCH /users/onboarding` | Household, Estate | Save profile and create the first recurring pickup |
@@ -58,6 +59,7 @@ All versioned paths below are under `/v1`. The frontend screens use the existing
 | `PATCH /pickups/{id}/skip` | Household, Estate | Skip a scheduled pickup slot |
 | `POST /pickups/{id}/confirm` | Household, Estate | Confirm a completed pickup or open a dispute |
 | `POST /collectors/kyc` | Collector | Submit KYC details after phone verification |
+| `GET /collectors/profile` | Collector | Read phone verification, KYC status, and badge ID |
 | `GET /collector/map-pins` | Approved Collector | List eligible pickup pins, optionally by date |
 | `PATCH /collector/pickups/{id}/status` | Approved Collector | Move a pickup to en route or arrived |
 | `POST /collector/pickups/{id}/weigh` | Approved Collector | Record weights and credit household wallet |
@@ -98,11 +100,11 @@ These routes are available in GitHub `Production` as of commit `dd0be3e` and are
 
 1. A user signs in with Google, chooses an allowed account role, then saves a household/estate profile with `PATCH /users/onboarding`.
 2. Household/estate screens call `GET /pickups/dashboard` and `GET /rates`; users can pause, skip one scheduled slot, or schedule a one-off pickup.
-3. A collector signs in, verifies the demo phone OTP, submits KYC, and waits for an admin decision. Approved collectors can view map pins, update pickup status, and submit weights.
+3. A collector signs in. Phone verification and KYC become available after an SMS provider is configured; after approval, collectors can view map pins, update pickup status, and submit weights.
 4. Weighing credits the household wallet before user confirmation. The household then sends `THUMBS_UP` or `THUMBS_DOWN`; a thumbs-down creates a dispute for admin review.
 5. Admins review KYC, change rates, inspect daily totals/disputes, and resolve disputes.
 
-The frontend uses a shared browser client for household, collector, and admin routes. The collection confirmation, success, collector dispatch, and weighing screens load data from the dashboard, rates, map-pin, status, and weigh routes listed above. These screens use routes already present on backend `Production`; they add no API paths. This does not provide the PRD's native Android collector app.
+The frontend uses a shared browser client for household, collector, and admin routes. Collection confirmation, success, collector dispatch, and weighing screens load data from the dashboard, rates, map-pin, status, and weigh routes listed above. The local change adds `GET /collectors/profile` for collector routing and status, plus `PATCH /auth/password`; they must be pushed and deployed before the hosted frontend can use them. This does not provide the PRD's native Android collector app.
 
 ## Behavior and scope caveats
 
@@ -111,7 +113,7 @@ The frontend uses a shared browser client for household, collector, and admin ro
 - Starting a route stores a notification message containing collector name and badge; a collector photo is not part of that notification response. Dashboard data includes the badge, but not a photo URL.
 - Weighing returns integer Naira payout and wallet balance is represented as Naira. The PRD equates one point to one Naira, but the backend has no explicit points field, points ledger, or redemption endpoint. Payment-provider cash-out is explicitly post-MVP.
 - Payout code rounds each material's `weight * rate` before summing. The PRD describes the sum of each weight times its rate; the rounding rule should be agreed and documented before financial use.
-- One-off pickup creation requires a future date and `load_photo_url`; it does not accept an address because the backend associates the pickup with the authenticated user's saved profile.
+- One-off pickup creation requires a future date and `load_photo_url`; the frontend compresses a selected image and sends it as a data URL, stored in the pickup row. It does not accept an address because the backend associates the pickup with the authenticated user's saved profile. Confirm the deployed column can store the resulting text before release.
 - The backend repository has no database schema or seed script checked in. The API assumes tables such as `users`, `pickups`, `material_rates`, `collector_profiles`, `wallet_transactions`, `notifications`, and `disputes` already exist.
 
 ## Team decisions still needed

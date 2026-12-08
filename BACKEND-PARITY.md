@@ -1,6 +1,6 @@
 # Backend Repository Parity
 
-The API contract describes the linked GitHub backend branch `Production`. The email/password signup and login routes, profile route, and password-auth migration were pushed to that branch in commit `dd0be3e`.
+The API contract describes the linked GitHub backend branch `Production`. The email/password signup and login routes, profile route, and password-auth migration were pushed to that branch in commit `dd0be3e`. The latest local backend changes listed below are not pushed or deployed yet.
 
 ## Backend additions on `Production`
 
@@ -11,6 +11,9 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `PATCH /v1/users/profile` | Update profile fields without rebuilding recurring pickups | Present on `Production` (commit `dd0be3e`) |
 | `GET /v1/users/profile` | Return the authenticated user's profile and expiring signed avatar URL | Implemented in local backend checkout; push and deploy pending |
 | `PUT /v1/users/profile/avatar` | Validate and store a private profile image in Supabase Storage | Implemented in local backend checkout; migration, environment settings, push, and deploy pending |
+| `PATCH /v1/auth/password` | Verify current password and save a new password hash | Implemented in local backend checkout; push and deploy pending |
+| `GET /v1/collectors/profile` | Return collector phone verification, KYC status, and badge ID | Implemented in local backend checkout; push and deploy pending |
+| `POST /v1/auth/otp/verify` | Phone verification | Now returns `503` until an SMS provider is configured; the old fixed demo OTP was removed locally |
 | `migrations/20261125_password_auth.sql` | Adds password hash storage and case-insensitive email index | Present on `Production`; user reports manual application to Supabase |
 | `migrations/20261126_profile_avatar.sql` | Adds the private avatar object-path column to `users` | Added locally; apply after the `users` table exists |
 
@@ -18,7 +21,7 @@ Email/password is a separately requested extension: the Master PRD and MVP brief
 
 ## Frontend integration on `main`
 
-The frontend connects the static web screens to the backend through `src/js/api.js`, `src/js/integration.js`, and `src/js/admin-portal.js`. The admin sign-in, collector KYC review with ID/selfie evidence, dispute evidence and resolution controls, household dashboard, and latest collection/collector screens use existing backend routes. No new endpoint is required. This is web integration; it does not provide the PRD's native Android collector app.
+The frontend connects the static web screens to the backend through `src/js/api.js`, `src/js/integration.js`, and `src/js/admin-portal.js`. The latest local frontend also calls `PATCH /auth/password` and `GET /collectors/profile`; deploy the matching backend changes before expecting those calls to work on the hosted site. This is web integration; it does not provide the PRD's native Android collector app.
 
 The local backend's Supabase Session pooler passed a read-only `SELECT 1` check. The seven tables and columns used by the routes were present, and four material-rate rows were available. Avatar storage additionally needs the private `profile-avatars` bucket, the backend-only Supabase URL and Secret key (or legacy service-role key), and the profile-avatar migration. OTP and non-avatar media upload limitations remain documented in `API-GUIDE.md`.
 
