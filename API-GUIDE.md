@@ -20,9 +20,9 @@ The current auth routes do not use Supabase Auth: Google sign-in and email/passw
 
 Admin sign-in is separate from the household, estate, and collector flow. Use `POST /v1/auth/admin/login` from the `/admin/` portal. General email/password and Google sign-in reject existing admin accounts; public signup cannot create an admin account. Admin API routes also require an `ADMIN` JWT.
 
-Roles are `HOUSEHOLD`, `ESTATE`, `COLLECTOR`, and `ADMIN`. Apply `migrations/20261208_household_estate_shared_roles.sql` before deploying the shared-role authentication update. An account can hold both `HOUSEHOLD` and `ESTATE`; Google sign-in or password sign-in activates the role selected on the Continue as screen. The account uses one shared profile, address, schedule, and wallet across those two roles. **Estate Manager** uses the existing household onboarding and dashboard pages; when setting up the Estate role, the first recurring pickup is Saturday at 9:00 AM and later pickups are weekly. Collector and Admin roles cannot be combined with Household/Estate. Collector routes require `COLLECTOR`; map, status, and weigh routes additionally require approved collector KYC. Admin routes require `ADMIN`. The Google signup route permits new `HOUSEHOLD`, `ESTATE`, and `COLLECTOR` accounts; it does not create a new admin account.
+Roles are `HOUSEHOLD`, `ESTATE`, `COLLECTOR`, and `ADMIN`. Apply `migrations/20261208_household_estate_shared_roles.sql` before deploying the shared-role authentication update. An account can hold both `HOUSEHOLD` and `ESTATE`; Google sign-in or password sign-in activates the role selected on the Continue as screen. The account uses one shared profile, address, schedule, and wallet across those two roles. **Estate Manager** uses the existing household onboarding and dashboard pages; when setting up the Estate role, the first recurring pickup is Saturday at 9:00 AM and later pickups are weekly. Collector and Admin roles cannot be combined with Household/Estate. Collector pickup routes require both an accepted signup review and approved KYC. Admin routes require `ADMIN`. The Google signup route permits new `HOUSEHOLD`, `ESTATE`, and `COLLECTOR` accounts; it does not create a new admin account.
 
-Collector onboarding does not use SMS or OTP. A phone number must be saved on the account, but it is only contact information and is not treated as proof of ownership. After signup, the collector submits the KYC application from the collector workspace; only then does it appear in the separate Admin review queue. Admin can approve or reject a pending application. Pickup actions remain blocked until approval. NIN is collected for manual review only; there is no NIMC/NINAuth verification integration in this repository. Uploading an identity document does not itself verify identity.
+Collector onboarding has two Admin reviews. A new signup and contact number go to Admin first; acceptance unlocks KYC. The collector then submits ID, NIN, selfie, vehicle, and guarantor details for a separate KYC review. Admin can approve, decline with a reason, or send KYC back for corrections. Pickup actions stay locked until both reviews pass. There is no SMS ownership check or NIMC/NINAuth lookup in this repository, so the phone and NIN are reviewed manually and must not be described as automatically verified.
 
 The email/password signup route stores phone numbers without spaces, parentheses, periods, or dashes. It accepts 7–15 digits with an optional leading `+`, fitting the current `users.phone` column limit.
 
@@ -71,9 +71,10 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | `POST /pickups/one-off` | Household, Estate | Schedule a one-off pickup |
 | `PATCH /pickups/{id}/skip` | Household, Estate | Skip a scheduled pickup slot |
 | `POST /pickups/{id}/confirm` | Household, Estate | Confirm a completed pickup or open a dispute |
-| `POST /collectors/kyc` | Collector with a phone number on account | Submit KYC details for manual review; SMS verification is not required |
-| `POST /collectors/kyc/files/{kind}` | Collector with a phone number on account | Upload private ID, selfie, or vehicle evidence; raw image/PDF bytes, 5 MB max |
-| `GET /collectors/profile` | Collector | Read whether a contact phone exists, KYC status, and badge ID |
+| `PATCH /users/profile` | Household, Estate, Collector | Update profile; Collector can add or correct a contact phone |
+| `POST /collectors/kyc` | Collector whose signup review passed | Submit KYC details for separate manual Admin review |
+| `POST /collectors/kyc/files/{kind}` | Collector whose signup review passed | Upload private ID, selfie, or vehicle evidence; raw image/PDF bytes, 5 MB max |
+| `GET /collectors/profile` | Collector | Read signup-review status, KYC-review status, contact and badge state |
 | `GET /collector/summary` | Approved Collector | Read completed pickup count, total weight, open jobs, and recent completed jobs from PostgreSQL |
 | `GET /collector/history` | Collector | Read that account's pickup history in 50-item pages |
 | `GET /collector/map-pins` | Approved Collector | List eligible pickup pins, optionally by date |
@@ -81,9 +82,10 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | `POST /collector/pickups/{id}/scale-photo` | Approved Collector assigned to an arrived pickup | Upload private scale photo evidence; 5 MB max |
 | `POST /collector/pickups/{id}/weigh` | Approved Collector | Record weights and credit household wallet |
 | `PATCH /admin/rates` | Admin | Update material rates |
-| `GET /admin/collectors/pending` | Admin | List collector accounts that have not submitted verification and submitted applications |
+| `GET /admin/collectors/pending` | Admin | List signup reviews, submitted KYC, and KYC correction requests |
 | `GET /admin/collectors/history` | Admin | List recent approval and rejection decisions |
-| `PATCH /admin/collectors/{id}/verify` | Admin | Approve or reject a pending collector application |
+| `PATCH /admin/collectors/{id}/registration` | Admin | Accept or decline the initial signup/contact review |
+| `PATCH /admin/collectors/{id}/verify` | Admin | Approve, decline, or request changes to submitted KYC |
 | `GET /admin/overview` | Admin | Read daily pickup, weight, and payout totals |
 | `GET /admin/pickups/history` | Admin | Read platform pickup history in 50-item pages |
 | `DELETE /admin/pickups/{id}` | Admin | Soft-remove a scheduled pickup that has not started; a reason is required |
@@ -98,10 +100,13 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 - `GET /v1/admin/overview` returns daily totals (`today_pickups`, `today_kg`, `today_payouts_formatted`). Disputes and their evidence are returned separately by `GET /v1/admin/disputes`.
 - `PATCH /v1/admin/rates` takes `{ "rates": [{ "material": "PET", "rate_per_kg": 500 }] }`; each rate must be a whole number of zero or more. It returns `{ "updated": true, "rates": [...] }`.
 - `POST /v1/collectors/kyc/files/{kind}` accepts `kind` values `id-document`, `selfie`, or `vehicle`; send the file bytes directly with the matching `Content-Type`. ID documents allow JPEG, PNG, WebP, or PDF; selfie and vehicle evidence allow JPEG, PNG, or WebP. Files are limited to 5 MB and stored in a private bucket under the authenticated collector's account. It returns `{ "path": "<private object path>" }`; submit that path in the KYC request, never an externally hosted URL.
-- `POST /v1/collectors/kyc` requires `nin_number` (11 digits), `id_doc_type`, `id_doc_path`, `live_selfie_path`, `vehicle_plate_number`, `vehicle_photo_path`, `guarantor_name`, `guarantor_phone`, and `guarantor_relationship`. The plate is typed text. All three file paths must have been uploaded by the same account.
-- `GET /v1/collectors/profile` returns `has_phone`, `phone_verified`, `kyc_status`, and `badge_id`. SMS verification is not required for submission.
-- `GET /v1/admin/collectors/pending` returns `pending_collectors` for collector accounts with `NOT_SUBMITTED` or `PENDING` status. A new signup appears as `NOT_SUBMITTED`; it has no review actions until its owner submits the KYC application. Submitted rows include the collector's profile and KYC review fields plus `evidence_available`. Evidence URLs are signed for ten minutes and only returned to admins. If a file cannot be opened, the application remains visible but should not be approved until storage is fixed.
-- `GET /v1/admin/collectors/history` returns the latest approval/rejection decisions with collector name/email, decision time, Admin name, and assigned badge when applicable. Apply `migrations/20261208_collector_verification_history.sql` first. Existing approvals with `verified_at` are backfilled with an unknown Admin; past rejections cannot be reconstructed because the old schema did not record their decision time.
+- Apply `migrations/20261209_collector_two_stage_review.sql` after the existing collector KYC and verification-history migrations. New password and Google collector signups start with `registration_status: PENDING`; only Admin acceptance unlocks the KYC upload and submission routes. Existing collectors with submitted or reviewed KYC are preserved as accepted at the first gate; unfinished legacy collector signups enter the signup-review queue.
+- `PATCH /v1/admin/collectors/{id}/registration` takes `{ "action": "APPROVE" }` or `{ "action": "REJECT", "reason": "..." }`. A contact phone must exist before signup can be accepted. This is an Admin review of the supplied number, not SMS ownership verification; `phone_verified` is not set by this action.
+- `POST /v1/collectors/kyc` requires `nin_number` (exactly 11 digits), `id_doc_type`, `id_doc_path`, `live_selfie_path`, `vehicle_plate_number`, `vehicle_photo_path`, `guarantor_name`, `guarantor_phone`, and `guarantor_relationship`. The plate is typed text. All three file paths must have been uploaded by the same account, and the collector's initial signup review must be approved.
+- `GET /v1/collectors/profile` returns `has_phone`, `phone_verified`, `registration_status`, `registration_reason`, `kyc_status`, `kyc_review_status`, `kyc_review_reason`, and `badge_id`. SMS verification and an NIMC lookup are not configured; the phone and NIN are manually reviewed by Admin.
+- `GET /v1/admin/collectors/pending` returns both signup reviews and submitted KYC reviews. Signup review cards show contact and profile details; submitted KYC rows include private evidence links signed for ten minutes. A review action remains disabled when evidence cannot be opened.
+- `PATCH /v1/admin/collectors/{id}/verify` takes `{ "action": "APPROVE" }`, `{ "action": "REJECT", "reason": "..." }`, or `{ "action": "REQUEST_CHANGES", "reason": "..." }`. A changes request unlocks the collector's form for correction and resubmission. Both review stages are recorded in `GET /v1/admin/collectors/history` with decision time, Admin name, stage, reason, and badge when applicable.
+- `migrations/20261209_collector_two_stage_review.sql` also widens older KYC text columns to prevent valid NIN, vehicle plate, and guarantor details from failing with PostgreSQL `22001` (value too long).
 - `GET /v1/collector/summary` reports completed pickup count, collected kilograms, open jobs, and the five most recent completed jobs for the authenticated approved collector. The backend does not track collector earnings, so this screen reports activity instead of inventing an earnings balance.
 - `POST /v1/collector/pickups/{id}/scale-photo` accepts JPEG, PNG, or WebP bytes for the authenticated collector's ARRIVED pickup and returns `{ "path": "<private object path>" }`. `POST /v1/collector/pickups/{id}/weigh` requires `scale_photo_path` when `householder_present` is false; it rejects arbitrary URLs and paths from another account or pickup. Admin dispute responses expose a ten-minute signed link for this evidence.
 - `PATCH /v1/admin/collectors/{id}/verify` takes `{ "action": "APPROVE" }` or `{ "action": "REJECT" }`. The ID is the collector's user ID. Only `PENDING` applications can be reviewed; stale decisions return `409`. Approval returns `kyc_status` and `badge_id`.
@@ -122,7 +127,7 @@ These routes are available in GitHub `Production` as of commit `dd0be3e` and are
 | --- | --- | --- |
 | `POST /auth/signup` | Public | Email/password registration |
 | `POST /auth/login` | Public | Email or phone/password login |
-| `PATCH /users/profile` | Household, Estate | Update profile without rebuilding recurring pickups |
+| `PATCH /users/profile` | Household, Estate, Collector | Update profile; Collector can add or correct a contact phone |
 | `GET /users/profile` | Any authenticated role | Read the caller's profile and signed avatar URL |
 | `PUT /users/profile/avatar` | Any authenticated role | Upload or replace the caller's private profile avatar |
 

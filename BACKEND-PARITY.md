@@ -10,7 +10,7 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `migrations/20261208_household_estate_shared_roles.sql` | Adds Household/Estate memberships to one account while preserving Collector/Admin role separation | Added locally; apply in Supabase before deploying auth changes |
 | `POST /v1/auth/admin/login` | Dedicated Admin portal login; general user login refuses Admin accounts | Implemented locally; push and deploy pending |
 | `POST /v1/auth/login` | Email or phone/password login | Present on `Production` (commit `dd0be3e`) |
-| `PATCH /v1/users/profile` | Update profile fields without rebuilding recurring pickups | Present on `Production` (commit `dd0be3e`) |
+| `PATCH /v1/users/profile` | Update profile fields without rebuilding recurring pickups; Collector can add or correct a contact phone | Household/Estate behavior is present on `Production`; Collector support implemented locally, push and deploy pending |
 | `GET /v1/users/profile` | Return the authenticated user's profile and expiring signed avatar URL | Implemented in local backend checkout; push and deploy pending |
 | `PUT /v1/users/profile/avatar` | Validate and store a private profile image in Supabase Storage | Implemented in local backend checkout; migration, environment settings, push, and deploy pending |
 | `PATCH /v1/auth/password` | Verify current password and save a new password hash | Implemented in local backend checkout; push and deploy pending |
@@ -23,7 +23,7 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `POST /v1/collectors/kyc/files/{kind}` | Authenticated raw-byte upload for private ID, selfie, or vehicle files; 5 MB max | Implemented locally; migration, push, deploy, and Supabase bucket setup pending |
 | `POST /v1/collectors/kyc` | Accepts collector-owned upload paths plus a typed vehicle plate | Updated locally; migration, push, deploy, and Supabase bucket setup pending |
 | `GET /v1/admin/collectors/pending` | Keeps pending applications visible when signed private-file links fail and reports evidence availability | Updated locally; push and deploy pending |
-| `GET /v1/admin/collectors/pending` | Includes newly registered collector accounts as `NOT_SUBMITTED` until they submit their KYC application | Updated locally; push and deploy pending |
+| `GET /v1/admin/collectors/pending` | Lists signup review, submitted KYC, and changes-requested states | Updated locally; push and deploy pending |
 | `GET /v1/admin/collectors/history` | Lists recorded collector approval/rejection decisions | Added locally; migration, push, and deploy pending |
 | `PATCH /v1/admin/collectors/{id}/verify` | Allows approve/reject only while application is `PENDING`; stale decisions return `409` | Updated locally; push and deploy pending |
 | `migrations/20261208_collector_verification_history.sql` | Records who approved/rejected, when, and the resulting badge; backfills known previous approvals | Added locally; apply in Supabase before review actions |
@@ -40,6 +40,9 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `DELETE /v1/admin/pickups/{id}` | Soft-removes only a not-yet-started scheduled pickup and audits the reason | Implemented locally; migration, push, and deploy pending |
 | `GET /v1/admin/moderation/history` | Lists recent Admin account and pickup moderation actions | Implemented locally; migration, push, and deploy pending |
 | `migrations/20261209_admin_moderation.sql` | Adds suspension state, pickup removal metadata, and Admin action history | Added locally; apply in Supabase before deploying |
+| `PATCH /v1/admin/collectors/{id}/registration` | First Admin gate accepts or declines a collector signup/contact review | Implemented locally; migration, push, and deploy pending |
+| `PATCH /v1/admin/collectors/{id}/verify` | Second Admin gate approves, declines, or sends KYC back with a correction reason | Implemented locally; migration, push, and deploy pending |
+| `migrations/20261209_collector_two_stage_review.sql` | Adds first-stage signup status, KYC change-request status, decision history, and widens KYC text fields | Added locally; apply after collector KYC and verification-history migrations |
 
 Email/password is a separately requested extension: the Master PRD and MVP brief specify Google sign-in. Google sign-in remains available, and frontend `main` now calls the email/password routes.
 
