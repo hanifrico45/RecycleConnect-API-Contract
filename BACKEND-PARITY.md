@@ -21,6 +21,9 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `POST /v1/collectors/kyc` | Accepts collector-owned upload paths plus a typed vehicle plate | Updated locally; migration, push, deploy, and Supabase bucket setup pending |
 | `GET /v1/admin/collectors/pending` | Returns temporary signed evidence links and typed plate for admin review | Updated locally; push and deploy pending |
 | `migrations/20261208_collector_kyc_uploads.sql` | Adds vehicle fields and configures private `collector-kyc` bucket | Added locally; apply after `collector_profiles` exists |
+| `GET /v1/collector/summary` | Returns the approved collector's live completion and weight totals plus recent jobs | Implemented locally; push and deploy pending |
+| `POST /v1/collector/pickups/{id}/scale-photo` | Uploads scale-photo evidence to a private bucket for an assigned arrived pickup | Implemented locally; migration, push, and deploy pending |
+| `migrations/20261208_pickup_evidence.sql` | Adds `scale_photo_path` and configures the private `pickup-evidence` bucket | Added locally; apply after `pickups` exists |
 
 Email/password is a separately requested extension: the Master PRD and MVP brief specify Google sign-in. Google sign-in remains available, and frontend `main` now calls the email/password routes.
 
@@ -28,7 +31,7 @@ Email/password is a separately requested extension: the Master PRD and MVP brief
 
 The frontend connects the static web screens to the backend through `src/js/api.js`, `src/js/integration.js`, and `src/js/admin-portal.js`. The latest local frontend also calls `PATCH /auth/password` and `GET /collectors/profile`; deploy the matching backend changes before expecting those calls to work on the hosted site. This is web integration; it does not provide the PRD's native Android collector app.
 
-The local backend's Supabase Session pooler passed a read-only `SELECT 1` check. The seven tables and columns used by the routes were present, and four material-rate rows were available. Avatar storage additionally needs the private `profile-avatars` bucket, while collector evidence requires the private `collector-kyc` bucket; both use the backend-only Supabase URL and Secret key (or legacy service-role key) and their matching migrations. OTP delivery still needs an SMS provider. NIN review remains manual; no NIMC integration exists.
+The local backend's Supabase Session pooler passed a read-only `SELECT 1` check. The seven tables and columns used by the routes were present, and four material-rate rows were available. Avatar storage needs the private `profile-avatars` bucket; KYC needs `collector-kyc`; scale evidence needs `pickup-evidence`. All use the backend-only Supabase URL and Secret key (or legacy service-role key) and their matching migrations. OTP delivery still needs an SMS provider. NIN review remains manual; no NIMC integration exists. The collector home activity summary reads pickup completion and weight totals from the existing `pickups` table; the system does not record collector earnings.
 
 ## Repository layout
 

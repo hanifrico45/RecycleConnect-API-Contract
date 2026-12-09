@@ -10,7 +10,7 @@ The hosted frontend uses `https://recycleconnect-api-2gmy.onrender.com` and igno
 
 ## Supabase configuration status
 
-Supabase hosts PostgreSQL and private profile-avatar and collector-KYC objects for this project. The backend uses the `pg` driver and reads `DATABASE_URL`; keep the connection string in the backend environment, never in frontend code or a committed `.env` file. The backend ignores `.env`. Storage uses private `profile-avatars` and `collector-kyc` buckets and the backend-only `SUPABASE_URL` and `SUPABASE_SECRET_KEY` variables. The older `SUPABASE_SERVICE_ROLE_KEY` JWT is supported for compatibility. Never put either key in frontend code or Git. Apply `migrations/20261126_profile_avatar.sql` and `migrations/20261208_collector_kyc_uploads.sql` after their respective tables exist. Avatar files allow JPEG, PNG, and WebP up to 2 MB; collector KYC accepts JPEG, PNG, WebP, or PDF ID documents and JPEG, PNG, or WebP selfie/vehicle photos, up to 5 MB each. KYC objects are private; admins receive short-lived signed URLs for pending review.
+Supabase hosts PostgreSQL and private profile-avatar, collector-KYC, and pickup-evidence objects for this project. The backend uses the `pg` driver and reads `DATABASE_URL`; keep the connection string in the backend environment, never in frontend code or a committed `.env` file. The backend ignores `.env`. Storage uses private buckets and the backend-only `SUPABASE_URL` and `SUPABASE_SECRET_KEY` variables. The older `SUPABASE_SERVICE_ROLE_KEY` JWT is supported for compatibility. Never put either key in frontend code or Git. Apply `migrations/20261126_profile_avatar.sql`, `migrations/20261208_collector_kyc_uploads.sql`, and `migrations/20261208_pickup_evidence.sql` after their respective tables exist. Avatar files allow JPEG, PNG, and WebP up to 2 MB; collector KYC accepts JPEG, PNG, WebP, or PDF ID documents and JPEG, PNG, or WebP selfie/vehicle photos, up to 5 MB each. Scale photos accept JPEG, PNG, and WebP up to 5 MB. These objects are private; admins receive short-lived signed URLs when reviewing evidence.
 
 The current auth routes do not use Supabase Auth: Google sign-in and email/password routes issue the backend's own JWT. Supabase Storage is used only by the profile-avatar routes. If the team chooses Supabase Auth, the frontend sign-in flow and backend token verification must be updated together. An API URL or publishable key alone does not connect the existing `pg` database client.
 
@@ -66,23 +66,27 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | `POST /collectors/kyc` | Collector | Submit KYC details after phone verification |
 | `POST /collectors/kyc/files/{kind}` | Phone-verified Collector | Upload private ID, selfie, or vehicle evidence; raw image/PDF bytes, 5 MB max |
 | `GET /collectors/profile` | Collector | Read phone verification, KYC status, and badge ID |
+| `GET /collector/summary` | Approved Collector | Read completed pickup count, total weight, open jobs, and recent completed jobs from PostgreSQL |
 | `GET /collector/map-pins` | Approved Collector | List eligible pickup pins, optionally by date |
 | `PATCH /collector/pickups/{id}/status` | Approved Collector | Move a pickup to en route or arrived |
+| `POST /collector/pickups/{id}/scale-photo` | Approved Collector assigned to an arrived pickup | Upload private scale photo evidence; 5 MB max |
 | `POST /collector/pickups/{id}/weigh` | Approved Collector | Record weights and credit household wallet |
 | `PATCH /admin/rates` | Admin | Update material rates |
 | `GET /admin/collectors/pending` | Admin | List collectors awaiting review |
 | `PATCH /admin/collectors/{id}/verify` | Admin | Approve or reject collector KYC |
-| `GET /admin/overview` | Admin | Read daily totals and disputes |
+| `GET /admin/overview` | Admin | Read daily pickup, weight, and payout totals |
 | `GET /admin/disputes` | Admin | List disputes |
 | `PATCH /admin/disputes/{id}/resolve` | Admin | Resolve a dispute |
 
 ### Fields used by the latest frontend update
 
-- `GET /v1/admin/overview` returns daily totals (`today_pickups`, `today_kg`, `today_payouts_formatted`) and dispute data.
+- `GET /v1/admin/overview` returns daily totals (`today_pickups`, `today_kg`, `today_payouts_formatted`). Disputes and their evidence are returned separately by `GET /v1/admin/disputes`.
 - `PATCH /v1/admin/rates` takes `{ "rates": [{ "material": "PET", "rate_per_kg": 500 }] }`; each rate must be a whole number of zero or more. It returns `{ "updated": true, "rates": [...] }`.
 - `POST /v1/collectors/kyc/files/{kind}` accepts `kind` values `id-document`, `selfie`, or `vehicle`; send the file bytes directly with the matching `Content-Type`. ID documents allow JPEG, PNG, WebP, or PDF; selfie and vehicle evidence allow JPEG, PNG, or WebP. Files are limited to 5 MB and stored in a private bucket under the authenticated collector's account. It returns `{ "path": "<private object path>" }`; submit that path in the KYC request, never an externally hosted URL.
 - `POST /v1/collectors/kyc` requires `nin_number` (11 digits), `id_doc_type`, `id_doc_path`, `live_selfie_path`, `vehicle_plate_number`, `vehicle_photo_path`, `guarantor_name`, `guarantor_phone`, and `guarantor_relationship`. The plate is typed text. All three file paths must have been uploaded by the same account.
 - `GET /v1/admin/collectors/pending` returns `pending_collectors` with the collector's profile and KYC review fields: `id`, `full_name`, `email`, `phone`, `address`, `nin_number`, `id_doc_type`, `id_doc_url`, `live_selfie_url`, `vehicle_plate_number`, `vehicle_photo_url`, `guarantor_name`, `guarantor_phone`, and `guarantor_relationship`. Evidence URLs are signed for ten minutes and only returned to admins.
+- `GET /v1/collector/summary` reports completed pickup count, collected kilograms, open jobs, and the five most recent completed jobs for the authenticated approved collector. The backend does not track collector earnings, so this screen reports activity instead of inventing an earnings balance.
+- `POST /v1/collector/pickups/{id}/scale-photo` accepts JPEG, PNG, or WebP bytes for the authenticated collector's ARRIVED pickup and returns `{ "path": "<private object path>" }`. `POST /v1/collector/pickups/{id}/weigh` requires `scale_photo_path` when `householder_present` is false; it rejects arbitrary URLs and paths from another account or pickup. Admin dispute responses expose a ten-minute signed link for this evidence.
 - `PATCH /v1/admin/collectors/{id}/verify` takes `{ "action": "APPROVE" }` or `{ "action": "REJECT" }`. The ID is the collector's user ID. Approval returns `kyc_status` and `badge_id`.
 - `GET /v1/admin/disputes` returns `disputes` with `id`, `pickup_id`, `reason`, `admin_resolution`, `adjusted_payout`, `created_at`, `weights_json`, `total_kg`, `total_payout`, `scale_photo_url`, `householder_present`, and `collector_id`.
 - `PATCH /v1/admin/disputes/{id}/resolve` takes an `action` of `APPROVE`, `ADJUST`, or `SUSPEND`; `ADJUST` also requires a whole-number `adjusted_payout` of zero or more. It returns `dispute_id` and `admin_resolution`.
