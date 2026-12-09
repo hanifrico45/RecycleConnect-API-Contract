@@ -22,7 +22,10 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `POST /v1/collectors/kyc/files/{kind}` | Authenticated raw-byte upload for private ID, selfie, or vehicle files; 5 MB max | Implemented locally; migration, push, deploy, and Supabase bucket setup pending |
 | `POST /v1/collectors/kyc` | Accepts collector-owned upload paths plus a typed vehicle plate | Updated locally; migration, push, deploy, and Supabase bucket setup pending |
 | `GET /v1/admin/collectors/pending` | Keeps pending applications visible when signed private-file links fail and reports evidence availability | Updated locally; push and deploy pending |
+| `GET /v1/admin/collectors/pending` | Includes newly registered collector accounts as `NOT_SUBMITTED` until they submit their KYC application | Updated locally; push and deploy pending |
+| `GET /v1/admin/collectors/history` | Lists recorded collector approval/rejection decisions | Added locally; migration, push, and deploy pending |
 | `PATCH /v1/admin/collectors/{id}/verify` | Allows approve/reject only while application is `PENDING`; stale decisions return `409` | Updated locally; push and deploy pending |
+| `migrations/20261208_collector_verification_history.sql` | Records who approved/rejected, when, and the resulting badge; backfills known previous approvals | Added locally; apply in Supabase before review actions |
 | `migrations/20261208_collector_kyc_uploads.sql` | Adds vehicle fields and configures private `collector-kyc` bucket | Added locally; apply after `collector_profiles` exists |
 | `migrations/20261208_collector_badge_sequence.sql` | Creates `public.badge_seq` and initializes it after existing `RC-###` badges so Admin approvals can assign badges | Added locally; apply after `collector_profiles` exists |
 | `GET /v1/collector/summary` | Returns the approved collector's live completion and weight totals plus recent jobs | Implemented locally; push and deploy pending |
