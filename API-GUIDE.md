@@ -22,7 +22,7 @@ Admin sign-in is separate from the household, estate, and collector flow. Use `P
 
 Roles are `HOUSEHOLD`, `ESTATE`, `COLLECTOR`, and `ADMIN`. On the frontend's **Continue as** screen, **Estate Manager** creates an `ESTATE` account and uses the existing household onboarding and dashboard pages. The existing `ESTATE` backend behavior schedules the first recurring pickup for Saturday at 9:00 AM and keeps later recurring pickups weekly. Household and estate users share onboarding and pickup API operations; no Estate Manager-specific API route is added. Collector routes require `COLLECTOR`; map, status, and weigh routes additionally require approved collector KYC. Admin routes require `ADMIN`. The Google signup route permits new `HOUSEHOLD`, `ESTATE`, and `COLLECTOR` accounts; it does not create a new admin account. Google sign-in rejects an existing account when the selected role does not match its saved role.
 
-`POST /v1/auth/otp/verify` requires a collector JWT. The backend currently returns `503` until an SMS provider is configured; it does not accept a pretend fixed OTP. KYC file uploads and submission stay unavailable until the collector's phone has been verified by a real provider. NIN is collected for manual review only; there is no NIMC/NINAuth verification integration in this repository. Uploading an identity document does not itself verify identity.
+`POST /v1/auth/otp/verify` requires a collector JWT. The backend currently returns `503` until an SMS provider is configured; it does not accept a fixed demo OTP. Collectors can still upload KYC evidence and submit an application if a phone number is saved on their account. The number is shown to Admin as not SMS verified unless `phone_verified` is true. A supplied phone number is not proof of ownership. NIN is collected for manual review only; there is no NIMC/NINAuth verification integration in this repository. Uploading an identity document does not itself verify identity.
 
 The email/password signup route stores phone numbers without spaces, parentheses, periods, or dashes. It accepts 7–15 digits with an optional leading `+`, fitting the current `users.phone` column limit.
 
@@ -72,8 +72,8 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | `POST /pickups/one-off` | Household, Estate | Schedule a one-off pickup |
 | `PATCH /pickups/{id}/skip` | Household, Estate | Skip a scheduled pickup slot |
 | `POST /pickups/{id}/confirm` | Household, Estate | Confirm a completed pickup or open a dispute |
-| `POST /collectors/kyc` | Collector | Submit KYC details after phone verification |
-| `POST /collectors/kyc/files/{kind}` | Phone-verified Collector | Upload private ID, selfie, or vehicle evidence; raw image/PDF bytes, 5 MB max |
+| `POST /collectors/kyc` | Collector with a phone number on account | Submit KYC details for manual review; SMS verification is not required |
+| `POST /collectors/kyc/files/{kind}` | Collector with a phone number on account | Upload private ID, selfie, or vehicle evidence; raw image/PDF bytes, 5 MB max |
 | `GET /collectors/profile` | Collector | Read phone verification, KYC status, and badge ID |
 | `GET /collector/summary` | Approved Collector | Read completed pickup count, total weight, open jobs, and recent completed jobs from PostgreSQL |
 | `GET /collector/history` | Collector | Read that account's pickup history in 50-item pages |
@@ -123,7 +123,7 @@ These routes are available in GitHub `Production` as of commit `dd0be3e` and are
 
 1. A user signs in with Google, chooses an allowed account role, then saves a household/estate profile with `PATCH /users/onboarding`.
 2. Household/estate screens call `GET /pickups/dashboard` and `GET /rates`; users can pause, skip one scheduled slot, or schedule a one-off pickup.
-3. A collector signs in. Phone verification and KYC become available after an SMS provider is configured; after approval, collectors can view map pins, update pickup status, and submit weights.
+3. A collector signs in and submits KYC with the phone number collected at signup. SMS OTP is unavailable until a provider is configured, so Admin sees that the number is not SMS verified. After KYC approval, collectors can view map pins, update pickup status, and submit weights.
 4. Weighing credits the household wallet before user confirmation. The household then sends `THUMBS_UP` or `THUMBS_DOWN`; a thumbs-down creates a dispute for admin review.
 5. Admins review KYC, change rates, inspect daily totals/disputes, and resolve disputes.
 
