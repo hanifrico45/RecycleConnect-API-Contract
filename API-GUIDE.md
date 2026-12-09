@@ -6,9 +6,11 @@ The backend mounts application routes beneath `/v1`. Send and receive JSON with 
 
 The root health endpoints are outside the versioned API: `GET /` returns `{ "app": "RecycleConnect API", "status": "running", "docs": "See README.md" }`; `GET /health` returns `{ "ok": true }`.
 
+The hosted frontend uses `https://recycleconnect-api-2gmy.onrender.com` and ignores browser overrides. `http://localhost:3000` is only the backend's local development address. `ALLOW_DEV_LOGIN=true` enables the `dev:` Google-token shortcut only in non-production environments; the backend rejects that shortcut when `NODE_ENV=production`.
+
 ## Supabase configuration status
 
-Supabase hosts PostgreSQL and private profile-avatar objects for this project. The backend uses the `pg` driver and reads `DATABASE_URL`; keep the connection string in the backend environment, never in frontend code or a committed `.env` file. The backend ignores `.env`. Avatar storage uses a private `profile-avatars` bucket and the backend-only `SUPABASE_URL` and `SUPABASE_SECRET_KEY` variables. The older `SUPABASE_SERVICE_ROLE_KEY` JWT is supported for compatibility. Never put either key in frontend code or Git. Apply `migrations/20261126_profile_avatar.sql` after the existing `users` table exists; it adds the `avatar_path` column and creates/configures the private bucket for JPEG, PNG, and WebP up to 2 MB.
+Supabase hosts PostgreSQL and private profile-avatar and collector-KYC objects for this project. The backend uses the `pg` driver and reads `DATABASE_URL`; keep the connection string in the backend environment, never in frontend code or a committed `.env` file. The backend ignores `.env`. Storage uses private `profile-avatars` and `collector-kyc` buckets and the backend-only `SUPABASE_URL` and `SUPABASE_SECRET_KEY` variables. The older `SUPABASE_SERVICE_ROLE_KEY` JWT is supported for compatibility. Never put either key in frontend code or Git. Apply `migrations/20261126_profile_avatar.sql` and `migrations/20261208_collector_kyc_uploads.sql` after their respective tables exist. Avatar files allow JPEG, PNG, and WebP up to 2 MB; collector KYC accepts JPEG, PNG, WebP, or PDF ID documents and JPEG, PNG, or WebP selfie/vehicle photos, up to 5 MB each. KYC objects are private; admins receive short-lived signed URLs for pending review.
 
 The current auth routes do not use Supabase Auth: Google sign-in and email/password routes issue the backend's own JWT. Supabase Storage is used only by the profile-avatar routes. If the team chooses Supabase Auth, the frontend sign-in flow and backend token verification must be updated together. An API URL or publishable key alone does not connect the existing `pg` database client.
 
@@ -16,15 +18,17 @@ The current auth routes do not use Supabase Auth: Google sign-in and email/passw
 
 `POST /v1/auth/google` is public. The client sends a Google `id_token`; on a new account it also sends a role. The backend verifies the token against `GOOGLE_CLIENT_ID`, creates or finds a user, then returns a JWT valid for seven days. The token's audience must exactly match the client ID used by the frontend and configured in the deployed backend. A mismatch returns `401 { "error": "Invalid Google token" }`; the backend writes a sanitized verification reason to its logs without logging the ID token. Send the returned JWT on protected routes as `Authorization: Bearer <JWT>`. Set the same web client ID in the frontend and backend environment. Google Cloud must list the deployed frontend origin under Authorized JavaScript origins. This ID-token flow does not use a Google client secret.
 
-Roles are `HOUSEHOLD`, `ESTATE`, `COLLECTOR`, and `ADMIN`. On the frontend's **Continue as** screen, **Estate Manager** creates an `ESTATE` account and uses the existing household onboarding and dashboard pages. The existing `ESTATE` backend behavior schedules the first recurring pickup for Saturday at 9:00 AM and keeps later recurring pickups weekly. Household and estate users share onboarding and pickup API operations; no Estate Manager-specific API route is added. Collector routes require `COLLECTOR`; map, status, and weigh routes additionally require approved collector KYC. Admin routes require `ADMIN`. The Google signup route permits new `HOUSEHOLD`, `ESTATE`, and `COLLECTOR` accounts; it does not create a new admin account.
+Admin sign-in is separate from the household, estate, and collector flow. Use `POST /v1/auth/admin/login` from the `/admin/` portal. General email/password and Google sign-in reject existing admin accounts; public signup cannot create an admin account. Admin API routes also require an `ADMIN` JWT.
 
-`POST /v1/auth/otp/verify` requires a collector JWT. The backend currently returns `503` until an SMS provider is configured; it does not accept a pretend fixed OTP. KYC submission stays unavailable until the collector's phone has been verified by a real provider.
+Roles are `HOUSEHOLD`, `ESTATE`, `COLLECTOR`, and `ADMIN`. On the frontend's **Continue as** screen, **Estate Manager** creates an `ESTATE` account and uses the existing household onboarding and dashboard pages. The existing `ESTATE` backend behavior schedules the first recurring pickup for Saturday at 9:00 AM and keeps later recurring pickups weekly. Household and estate users share onboarding and pickup API operations; no Estate Manager-specific API route is added. Collector routes require `COLLECTOR`; map, status, and weigh routes additionally require approved collector KYC. Admin routes require `ADMIN`. The Google signup route permits new `HOUSEHOLD`, `ESTATE`, and `COLLECTOR` accounts; it does not create a new admin account. Google sign-in rejects an existing account when the selected role does not match its saved role.
+
+`POST /v1/auth/otp/verify` requires a collector JWT. The backend currently returns `503` until an SMS provider is configured; it does not accept a pretend fixed OTP. KYC file uploads and submission stay unavailable until the collector's phone has been verified by a real provider. NIN is collected for manual review only; there is no NIMC/NINAuth verification integration in this repository. Uploading an identity document does not itself verify identity.
 
 The email/password signup route stores phone numbers without spaces, parentheses, periods, or dashes. It accepts 7–15 digits with an optional leading `+`, fitting the current `users.phone` column limit.
 
 ## Error responses
 
-Errors are JSON objects with a single `error` string. The app maps malformed JSON to `400`, invalid image types to `415`, images over 2 MB to `413`, missing/invalid/expired JWTs to `401`, role or KYC failures to `403`, missing records or routes to `404`, invalid state transitions to `409`, unavailable profile storage to `503`, and unhandled server errors to `500` with `Something went wrong on the server`. Do not rely on database-specific error text.
+Errors are JSON objects with a single `error` string. The app maps malformed JSON to `400`, invalid upload types to `415`, profile avatars over 2 MB or KYC files over 5 MB to `413`, missing/invalid/expired JWTs to `401`, role or KYC failures to `403`, missing records or routes to `404`, invalid state transitions to `409`, unavailable storage to `503`, and unhandled server errors to `500` with `Something went wrong on the server`. Do not rely on database-specific error text.
 
 Examples:
 
@@ -47,6 +51,7 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | Method and path | Permission | Purpose |
 | --- | --- | --- |
 | `POST /auth/google` | Public | Google sign-in and account creation |
+| `POST /auth/admin/login` | Public | Dedicated admin email/phone and password sign-in |
 | `POST /auth/otp/verify` | Collector JWT | Verify phone when an SMS provider is configured; currently returns `503` |
 | `PATCH /auth/password` | Any authenticated role | Change the current account password after verifying the current password |
 | `GET /users/profile` | Any authenticated role | Read the caller's profile and a one-hour signed avatar URL |
@@ -59,6 +64,7 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | `PATCH /pickups/{id}/skip` | Household, Estate | Skip a scheduled pickup slot |
 | `POST /pickups/{id}/confirm` | Household, Estate | Confirm a completed pickup or open a dispute |
 | `POST /collectors/kyc` | Collector | Submit KYC details after phone verification |
+| `POST /collectors/kyc/files/{kind}` | Phone-verified Collector | Upload private ID, selfie, or vehicle evidence; raw image/PDF bytes, 5 MB max |
 | `GET /collectors/profile` | Collector | Read phone verification, KYC status, and badge ID |
 | `GET /collector/map-pins` | Approved Collector | List eligible pickup pins, optionally by date |
 | `PATCH /collector/pickups/{id}/status` | Approved Collector | Move a pickup to en route or arrived |
@@ -74,7 +80,9 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 
 - `GET /v1/admin/overview` returns daily totals (`today_pickups`, `today_kg`, `today_payouts_formatted`) and dispute data.
 - `PATCH /v1/admin/rates` takes `{ "rates": [{ "material": "PET", "rate_per_kg": 500 }] }`; each rate must be a whole number of zero or more. It returns `{ "updated": true, "rates": [...] }`.
-- `GET /v1/admin/collectors/pending` returns `pending_collectors` with the collector's profile and KYC review fields: `id`, `full_name`, `email`, `phone`, `address`, `nin_number`, `id_doc_type`, `id_doc_url`, `live_selfie_url`, `guarantor_name`, `guarantor_phone`, and `guarantor_relationship`.
+- `POST /v1/collectors/kyc/files/{kind}` accepts `kind` values `id-document`, `selfie`, or `vehicle`; send the file bytes directly with the matching `Content-Type`. ID documents allow JPEG, PNG, WebP, or PDF; selfie and vehicle evidence allow JPEG, PNG, or WebP. Files are limited to 5 MB and stored in a private bucket under the authenticated collector's account. It returns `{ "path": "<private object path>" }`; submit that path in the KYC request, never an externally hosted URL.
+- `POST /v1/collectors/kyc` requires `nin_number` (11 digits), `id_doc_type`, `id_doc_path`, `live_selfie_path`, `vehicle_plate_number`, `vehicle_photo_path`, `guarantor_name`, `guarantor_phone`, and `guarantor_relationship`. The plate is typed text. All three file paths must have been uploaded by the same account.
+- `GET /v1/admin/collectors/pending` returns `pending_collectors` with the collector's profile and KYC review fields: `id`, `full_name`, `email`, `phone`, `address`, `nin_number`, `id_doc_type`, `id_doc_url`, `live_selfie_url`, `vehicle_plate_number`, `vehicle_photo_url`, `guarantor_name`, `guarantor_phone`, and `guarantor_relationship`. Evidence URLs are signed for ten minutes and only returned to admins.
 - `PATCH /v1/admin/collectors/{id}/verify` takes `{ "action": "APPROVE" }` or `{ "action": "REJECT" }`. The ID is the collector's user ID. Approval returns `kyc_status` and `badge_id`.
 - `GET /v1/admin/disputes` returns `disputes` with `id`, `pickup_id`, `reason`, `admin_resolution`, `adjusted_payout`, `created_at`, `weights_json`, `total_kg`, `total_payout`, `scale_photo_url`, `householder_present`, and `collector_id`.
 - `PATCH /v1/admin/disputes/{id}/resolve` takes an `action` of `APPROVE`, `ADJUST`, or `SUSPEND`; `ADJUST` also requires a whole-number `adjusted_payout` of zero or more. It returns `dispute_id` and `admin_resolution`.
@@ -114,6 +122,7 @@ The frontend uses a shared browser client for household, collector, and admin ro
 - Weighing returns integer Naira payout and wallet balance is represented as Naira. The PRD equates one point to one Naira, but the backend has no explicit points field, points ledger, or redemption endpoint. Payment-provider cash-out is explicitly post-MVP.
 - Payout code rounds each material's `weight * rate` before summing. The PRD describes the sum of each weight times its rate; the rounding rule should be agreed and documented before financial use.
 - One-off pickup creation requires a future date and `load_photo_url`; the frontend compresses a selected image and sends it as a data URL, stored in the pickup row. It does not accept an address because the backend associates the pickup with the authenticated user's saved profile. Confirm the deployed column can store the resulting text before release.
+- Collector NIN handling is manual only. The app does not contact NIMC/NINAuth or validate that the submitted identity belongs to the collector. Obtain the appropriate NIMC/partner authorization and user consent before adding automated checks.
 - The backend repository has no database schema or seed script checked in. The API assumes tables such as `users`, `pickups`, `material_rates`, `collector_profiles`, `wallet_transactions`, `notifications`, and `disputes` already exist.
 
 ## Team decisions still needed

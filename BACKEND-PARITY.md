@@ -7,6 +7,7 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | Route or file | Behavior | Status |
 | --- | --- | --- |
 | `POST /v1/auth/signup` | Email/password account creation | Present on `Production` (commit `dd0be3e`) |
+| `POST /v1/auth/admin/login` | Dedicated Admin portal login; general user login refuses Admin accounts | Implemented locally; push and deploy pending |
 | `POST /v1/auth/login` | Email or phone/password login | Present on `Production` (commit `dd0be3e`) |
 | `PATCH /v1/users/profile` | Update profile fields without rebuilding recurring pickups | Present on `Production` (commit `dd0be3e`) |
 | `GET /v1/users/profile` | Return the authenticated user's profile and expiring signed avatar URL | Implemented in local backend checkout; push and deploy pending |
@@ -16,6 +17,10 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `POST /v1/auth/otp/verify` | Phone verification | Now returns `503` until an SMS provider is configured; the old fixed demo OTP was removed locally |
 | `migrations/20261125_password_auth.sql` | Adds password hash storage and case-insensitive email index | Present on `Production`; user reports manual application to Supabase |
 | `migrations/20261126_profile_avatar.sql` | Adds the private avatar object-path column to `users` | Added locally; apply after the `users` table exists |
+| `POST /v1/collectors/kyc/files/{kind}` | Authenticated raw-byte upload for private ID, selfie, or vehicle files; 5 MB max | Implemented locally; migration, push, deploy, and Supabase bucket setup pending |
+| `POST /v1/collectors/kyc` | Accepts collector-owned upload paths plus a typed vehicle plate | Updated locally; migration, push, deploy, and Supabase bucket setup pending |
+| `GET /v1/admin/collectors/pending` | Returns temporary signed evidence links and typed plate for admin review | Updated locally; push and deploy pending |
+| `migrations/20261208_collector_kyc_uploads.sql` | Adds vehicle fields and configures private `collector-kyc` bucket | Added locally; apply after `collector_profiles` exists |
 
 Email/password is a separately requested extension: the Master PRD and MVP brief specify Google sign-in. Google sign-in remains available, and frontend `main` now calls the email/password routes.
 
@@ -23,7 +28,7 @@ Email/password is a separately requested extension: the Master PRD and MVP brief
 
 The frontend connects the static web screens to the backend through `src/js/api.js`, `src/js/integration.js`, and `src/js/admin-portal.js`. The latest local frontend also calls `PATCH /auth/password` and `GET /collectors/profile`; deploy the matching backend changes before expecting those calls to work on the hosted site. This is web integration; it does not provide the PRD's native Android collector app.
 
-The local backend's Supabase Session pooler passed a read-only `SELECT 1` check. The seven tables and columns used by the routes were present, and four material-rate rows were available. Avatar storage additionally needs the private `profile-avatars` bucket, the backend-only Supabase URL and Secret key (or legacy service-role key), and the profile-avatar migration. OTP and non-avatar media upload limitations remain documented in `API-GUIDE.md`.
+The local backend's Supabase Session pooler passed a read-only `SELECT 1` check. The seven tables and columns used by the routes were present, and four material-rate rows were available. Avatar storage additionally needs the private `profile-avatars` bucket, while collector evidence requires the private `collector-kyc` bucket; both use the backend-only Supabase URL and Secret key (or legacy service-role key) and their matching migrations. OTP delivery still needs an SMS provider. NIN review remains manual; no NIMC integration exists.
 
 ## Repository layout
 
@@ -32,5 +37,7 @@ The local backend's Supabase Session pooler passed a read-only `SELECT 1` check.
 - API contract: this standalone repository; it contains specifications and integration documentation, not application code.
 
 The local backend checkout used for the update is `backend-git/`; the successful push advanced `Production` to commit `dd0be3e`. The local `.env` is ignored by Git and holds the private Session pooler URL. Never commit or publish it.
+
+The current local changes pin hosted frontend requests to the Render API, remove `localhost` from the backend startup log, and reject the development Google-token shortcut in production. These changes still need to be pushed and deployed before the hosted site receives them.
 
 Update this contract alongside future backend changes, and recheck each route's implementation status against the target branch.
