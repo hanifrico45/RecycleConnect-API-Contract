@@ -26,6 +26,10 @@ Roles are `HOUSEHOLD`, `ESTATE`, `COLLECTOR`, and `ADMIN`. On the frontend's **C
 
 The email/password signup route stores phone numbers without spaces, parentheses, periods, or dashes. It accepts 7–15 digits with an optional leading `+`, fitting the current `users.phone` column limit.
 
+Password reset is an email-link flow for Household, Estate, and Collector only. Apply `migrations/20261208_password_reset_tokens.sql`; configure backend-only `RESEND_API_KEY`, `PASSWORD_RESET_FROM` (verified sender), and `PASSWORD_RESET_URL`. The password reset page URL is `https://recycleconnect-five.vercel.app/pages/reset-password.html`. Tokens are single-use, expire after 30 minutes, and are stored as SHA-256 hashes. There is no reset route for Admin. Requests require the email settings and migration; until then the API returns a configuration error. Resend's email endpoint uses a Bearer API key and accepts a recipient, sender, subject, and HTML body ([Resend email API](https://resend.com/features/email-api)).
+
+`GET /v1/pickups/history` returns Household/Estate activity pages, and `GET /v1/collector/history` returns the signed-in collector's pickup pages. Admins can review platform-wide pickup history at `GET /v1/admin/pickups/history`. All three return up to 50 rows with `page`, `page_size`, and `total`; each query is scoped to its role's permissions.
+
 ## Error responses
 
 Errors are JSON objects with a single `error` string. The app maps malformed JSON to `400`, invalid upload types to `415`, profile avatars over 2 MB or KYC files over 5 MB to `413`, missing/invalid/expired JWTs to `401`, role or KYC failures to `403`, missing records or routes to `404`, invalid state transitions to `409`, unavailable storage to `503`, and unhandled server errors to `500` with `Something went wrong on the server`. Do not rely on database-specific error text.
@@ -52,6 +56,8 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | --- | --- | --- |
 | `POST /auth/google` | Public | Google sign-in and account creation |
 | `POST /auth/admin/login` | Public | Dedicated admin email/phone and password sign-in |
+| `POST /auth/password/reset-request` | Public; Household, Estate, Collector email only | Send a single-use password reset link; Admin accounts are excluded |
+| `POST /auth/password/reset` | Public; one-time token | Save a new password for an eligible non-admin account |
 | `POST /auth/otp/verify` | Collector JWT | Verify phone when an SMS provider is configured; currently returns `503` |
 | `PATCH /auth/password` | Any authenticated role | Change the current account password after verifying the current password |
 | `GET /users/profile` | Any authenticated role | Read the caller's profile and a one-hour signed avatar URL |
@@ -60,6 +66,7 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | `PATCH /users/pause-toggle` | Household, Estate | Pause/resume recurring pickups |
 | `GET /rates` | Any authenticated role | Read material rates |
 | `GET /pickups/dashboard` | Household, Estate | Read dashboard, wallet, rates, history, notifications |
+| `GET /pickups/history` | Household, Estate | Read all account pickup history in 50-item pages |
 | `POST /pickups/one-off` | Household, Estate | Schedule a one-off pickup |
 | `PATCH /pickups/{id}/skip` | Household, Estate | Skip a scheduled pickup slot |
 | `POST /pickups/{id}/confirm` | Household, Estate | Confirm a completed pickup or open a dispute |
@@ -67,6 +74,7 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | `POST /collectors/kyc/files/{kind}` | Phone-verified Collector | Upload private ID, selfie, or vehicle evidence; raw image/PDF bytes, 5 MB max |
 | `GET /collectors/profile` | Collector | Read phone verification, KYC status, and badge ID |
 | `GET /collector/summary` | Approved Collector | Read completed pickup count, total weight, open jobs, and recent completed jobs from PostgreSQL |
+| `GET /collector/history` | Collector | Read that account's pickup history in 50-item pages |
 | `GET /collector/map-pins` | Approved Collector | List eligible pickup pins, optionally by date |
 | `PATCH /collector/pickups/{id}/status` | Approved Collector | Move a pickup to en route or arrived |
 | `POST /collector/pickups/{id}/scale-photo` | Approved Collector assigned to an arrived pickup | Upload private scale photo evidence; 5 MB max |
@@ -75,6 +83,7 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | `GET /admin/collectors/pending` | Admin | List collectors awaiting review |
 | `PATCH /admin/collectors/{id}/verify` | Admin | Approve or reject collector KYC |
 | `GET /admin/overview` | Admin | Read daily pickup, weight, and payout totals |
+| `GET /admin/pickups/history` | Admin | Read platform pickup history in 50-item pages |
 | `GET /admin/disputes` | Admin | List disputes |
 | `PATCH /admin/disputes/{id}/resolve` | Admin | Resolve a dispute |
 
