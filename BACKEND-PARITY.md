@@ -35,6 +35,11 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `GET /v1/admin/pickups/history` | Returns paginated platform pickup records for Admin review | Implemented locally; push and deploy pending |
 | `POST /v1/collector/pickups/{id}/scale-photo` | Uploads scale-photo evidence to a private bucket for an assigned arrived pickup | Implemented locally; migration, push, and deploy pending |
 | `migrations/20261208_pickup_evidence.sql` | Adds `scale_photo_path` and configures the private `pickup-evidence` bucket | Added locally; apply after `pickups` exists |
+| `GET /v1/admin/users` | Lists non-admin accounts and suspension state for the Admin workspace | Implemented locally; migration, push, and deploy pending |
+| `PATCH /v1/admin/users/{id}/suspension` | Suspends/restores non-admin accounts with a required reason and audit entry | Implemented locally; migration, push, and deploy pending |
+| `DELETE /v1/admin/pickups/{id}` | Soft-removes only a not-yet-started scheduled pickup and audits the reason | Implemented locally; migration, push, and deploy pending |
+| `GET /v1/admin/moderation/history` | Lists recent Admin account and pickup moderation actions | Implemented locally; migration, push, and deploy pending |
+| `migrations/20261209_admin_moderation.sql` | Adds suspension state, pickup removal metadata, and Admin action history | Added locally; apply in Supabase before deploying |
 
 Email/password is a separately requested extension: the Master PRD and MVP brief specify Google sign-in. Google sign-in remains available, and frontend `main` now calls the email/password routes.
 

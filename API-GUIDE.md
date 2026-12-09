@@ -86,6 +86,10 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | `PATCH /admin/collectors/{id}/verify` | Admin | Approve or reject a pending collector application |
 | `GET /admin/overview` | Admin | Read daily pickup, weight, and payout totals |
 | `GET /admin/pickups/history` | Admin | Read platform pickup history in 50-item pages |
+| `DELETE /admin/pickups/{id}` | Admin | Soft-remove a scheduled pickup that has not started; a reason is required |
+| `GET /admin/users` | Admin | List up to 100 non-admin accounts and their suspension state |
+| `PATCH /admin/users/{id}/suspension` | Admin | Suspend or restore a non-admin account; suspension requires a reason |
+| `GET /admin/moderation/history` | Admin | Read recent account and pickup moderation actions |
 | `GET /admin/disputes` | Admin | List disputes |
 | `PATCH /admin/disputes/{id}/resolve` | Admin | Resolve a dispute |
 
@@ -102,6 +106,9 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 - `POST /v1/collector/pickups/{id}/scale-photo` accepts JPEG, PNG, or WebP bytes for the authenticated collector's ARRIVED pickup and returns `{ "path": "<private object path>" }`. `POST /v1/collector/pickups/{id}/weigh` requires `scale_photo_path` when `householder_present` is false; it rejects arbitrary URLs and paths from another account or pickup. Admin dispute responses expose a ten-minute signed link for this evidence.
 - `PATCH /v1/admin/collectors/{id}/verify` takes `{ "action": "APPROVE" }` or `{ "action": "REJECT" }`. The ID is the collector's user ID. Only `PENDING` applications can be reviewed; stale decisions return `409`. Approval returns `kyc_status` and `badge_id`.
 - `GET /v1/admin/disputes` returns `disputes` with `id`, `pickup_id`, `reason`, `admin_resolution`, `adjusted_payout`, `created_at`, `weights_json`, `total_kg`, `total_payout`, `scale_photo_url`, `householder_present`, and `collector_id`.
+- Admin moderation requires applying `migrations/20261209_admin_moderation.sql` before deploying. `PATCH /v1/admin/users/{id}/suspension` accepts `{ "is_suspended": true, "reason": "..." }` to suspend or `{ "is_suspended": false }` to restore. Admin accounts and the current Admin account cannot be suspended through this route. Suspended users are denied access by authenticated routes and receive a clear message at password and Google sign-in.
+- `DELETE /v1/admin/pickups/{id}` accepts `{ "reason": "..." }`. It soft-removes only pickups still in `SCHEDULED` status, retaining their record and audit trail. In-progress and completed pickups cannot be removed. Removed pickups disappear from household and collector operational views but remain visible in Admin pickup history.
+- `GET /v1/admin/moderation/history` lists recent suspension, restoration, and pickup removal actions with the acting Admin, target, reason, and time.
 - `PATCH /v1/admin/disputes/{id}/resolve` takes an `action` of `APPROVE`, `ADJUST`, or `SUSPEND`; `ADJUST` also requires a whole-number `adjusted_payout` of zero or more. It returns `dispute_id` and `admin_resolution`.
 - `GET /v1/rates` returns `{ "rates": [...] }`. `GET /v1/pickups/dashboard` includes the next pickup's `collector_name` and `collector_badge_id` when a collector is assigned, plus the live `rates` list.
 
