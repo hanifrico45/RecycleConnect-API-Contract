@@ -7,6 +7,7 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | Route or file | Behavior | Status |
 | --- | --- | --- |
 | `POST /v1/auth/signup` | Email/password account creation | Present on `Production` (commit `dd0be3e`) |
+| `migrations/20261208_household_estate_shared_roles.sql` | Adds Household/Estate memberships to one account while preserving Collector/Admin role separation | Added locally; apply in Supabase before deploying auth changes |
 | `POST /v1/auth/admin/login` | Dedicated Admin portal login; general user login refuses Admin accounts | Implemented locally; push and deploy pending |
 | `POST /v1/auth/login` | Email or phone/password login | Present on `Production` (commit `dd0be3e`) |
 | `PATCH /v1/users/profile` | Update profile fields without rebuilding recurring pickups | Present on `Production` (commit `dd0be3e`) |
