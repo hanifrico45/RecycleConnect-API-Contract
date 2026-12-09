@@ -24,6 +24,7 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `POST /v1/collectors/kyc` | Accepts collector-owned upload paths plus a typed vehicle plate | Updated locally; migration, push, deploy, and Supabase bucket setup pending |
 | `GET /v1/admin/collectors/pending` | Returns temporary signed evidence links and typed plate for admin review | Updated locally; push and deploy pending |
 | `migrations/20261208_collector_kyc_uploads.sql` | Adds vehicle fields and configures private `collector-kyc` bucket | Added locally; apply after `collector_profiles` exists |
+| `migrations/20261208_collector_badge_sequence.sql` | Creates `public.badge_seq` and initializes it after existing `RC-###` badges so Admin approvals can assign badges | Added locally; apply after `collector_profiles` exists |
 | `GET /v1/collector/summary` | Returns the approved collector's live completion and weight totals plus recent jobs | Implemented locally; push and deploy pending |
 | `GET /v1/collector/history` | Returns the collector's paginated pickup records | Implemented locally; push and deploy pending |
 | `GET /v1/pickups/history` | Returns the authenticated Household/Estate account's paginated pickup records | Implemented locally; push and deploy pending |

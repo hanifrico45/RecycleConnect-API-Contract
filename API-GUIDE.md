@@ -28,6 +28,8 @@ The email/password signup route stores phone numbers without spaces, parentheses
 
 Password reset is an email-link flow for Household, Estate, and Collector only. Apply `migrations/20261208_password_reset_tokens.sql`; configure backend-only `RESEND_API_KEY`, `PASSWORD_RESET_FROM` (verified sender), and `PASSWORD_RESET_URL`. The password reset page URL is `https://recycleconnect-five.vercel.app/pages/reset-password.html`. Tokens are single-use, expire after 30 minutes, and are stored as SHA-256 hashes. There is no reset route for Admin. Requests require the email settings and migration; until then the API returns a configuration error. Resend's email endpoint uses a Bearer API key and accepts a recipient, sender, subject, and HTML body ([Resend email API](https://resend.com/features/email-api)).
 
+Collector approval assigns an `RC-###` badge through `public.badge_seq`. Apply `migrations/20261208_collector_badge_sequence.sql` after `collector_profiles` exists; the migration starts the sequence after the highest existing matching badge. If the KYC columns or sequence are missing, the Admin review/approval routes return a setup-specific `503` response instead of a generic server error.
+
 `GET /v1/pickups/history` returns Household/Estate activity pages, and `GET /v1/collector/history` returns the signed-in collector's pickup pages. Admins can review platform-wide pickup history at `GET /v1/admin/pickups/history`. All three return up to 50 rows with `page`, `page_size`, and `total`; each query is scoped to its role's permissions.
 
 ## Error responses
