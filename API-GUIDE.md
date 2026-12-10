@@ -34,7 +34,7 @@ Collector KYC may be updated after approval. The collector submits fresh identit
 
 Collector approval assigns an `RC-###` badge through `public.badge_seq`. Apply `migrations/20261208_collector_badge_sequence.sql` after `collector_profiles` exists; the migration starts the sequence after the highest existing matching badge. If the KYC columns or sequence are missing, the Admin review/approval routes return a setup-specific `503` response instead of a generic server error.
 
-`GET /v1/pickups/history` returns Household/Estate activity pages, and `GET /v1/collector/history` returns the signed-in collector's pickup pages. Admins can review platform-wide pickup history at `GET /v1/admin/pickups/history`. All three return up to 50 rows with `page`, `page_size`, and `total`; each query is scoped to its role's permissions.
+`GET /v1/pickups/history` returns Household/Estate activity pages, and `GET /v1/collector/history` returns the signed-in collector's pickup pages. Admins can review platform-wide pickup history at `GET /v1/admin/pickups/history`, which returns up to 10 rows. All return `page`, `page_size`, and `total`.
 
 ## Error responses
 
@@ -93,15 +93,15 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | `PATCH /admin/collectors/{id}/registration` | Admin | Accept or decline the initial signup/contact review |
 | `PATCH /admin/collectors/{id}/verify` | Admin | Approve, decline, or request changes to submitted KYC |
 | `GET /admin/overview` | Admin | Read daily pickup, weight, and payout totals |
-| `GET /admin/pickups/history` | Admin | Read platform pickup history in 50-item pages |
-| `DELETE /admin/pickups/{id}` | Admin | Soft-remove a scheduled pickup that has not started; a reason is required |
-| `POST /admin/pickups/{id}/purge` | Admin | Permanently delete a selected test pickup and linked wallet/dispute rows; reverse its ledger amount |
+| `GET /admin/pickups/history` | Admin | Read platform pickup history in 10-item pages |
+| `DELETE /admin/pickups/{id}` | Admin | Soft-remove a scheduled pickup that has not started; action is audited automatically |
+| `POST /admin/pickups/{id}/purge` | Admin | Permanently delete a pickup and linked wallet/dispute rows; reverse its ledger amount |
 | `GET /admin/users` | Admin | List up to 100 non-admin accounts and their suspension state |
 | `PATCH /admin/users/{id}/suspension` | Admin | Suspend or restore a non-admin account; suspension requires a reason |
-| `DELETE /admin/users/{id}/purge` | Admin | Permanently delete a suspended disposable account and its owned pickups, disputes, wallet entries, and KYC |
+| `DELETE /admin/users/{id}/purge` | Admin | Permanently delete a non-Admin account and its owned pickups, disputes, wallet entries, and KYC |
 | `GET /admin/moderation/history` | Admin | Read recent account and pickup moderation actions |
 | `GET /admin/disputes` | Admin | List disputes |
-| `DELETE /admin/disputes/{id}/purge` | Admin | Permanently delete a selected test dispute only; preserve its pickup and wallet |
+| `DELETE /admin/disputes/{id}/purge` | Admin | Permanently delete a dispute only; preserve its pickup and wallet |
 | `PATCH /admin/disputes/{id}/resolve` | Admin | Resolve a dispute |
 
 ### Fields used by the latest frontend update
@@ -125,10 +125,10 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 - `migrations/20261210_collector_profile_security.sql` adds vehicle make/model, KYC revision tracking, and hashed one-time email-change requests. Apply after `migrations/20261208_collector_kyc_uploads.sql`, `migrations/20261208_collector_verification_history.sql`, and `migrations/20261209_collector_two_stage_review.sql`.
 - `GET /v1/admin/disputes` returns `disputes` with `id`, `pickup_id`, `reason`, `admin_resolution`, `adjusted_payout`, `created_at`, `weights_json`, `total_kg`, `total_payout`, `scale_photo_url`, `householder_present`, and `collector_id`.
 - Admin moderation requires applying `migrations/20261209_admin_moderation.sql` before deploying. `PATCH /v1/admin/users/{id}/suspension` accepts `{ "is_suspended": true, "reason": "..." }` to suspend or `{ "is_suspended": false }` to restore. Admin accounts and the current Admin account cannot be suspended through this route. Suspended users are denied access by authenticated routes and receive a clear message at password and Google sign-in.
-- `DELETE /v1/admin/pickups/{id}` accepts `{ "reason": "..." }`. It soft-removes only pickups still in `SCHEDULED` status, retaining their record and audit trail. In-progress and completed pickups cannot be removed. Removed pickups disappear from household and collector operational views but remain visible in Admin pickup history.
-- `POST /v1/admin/pickups/{id}/purge` accepts `{ "reason": "...", "confirmation": "DELETE TEST PICKUP" }`. It permanently deletes a selected test pickup and its disputes, removes linked wallet ledger rows, and reverses their net amount in the wallet transactionally. It refuses if a completed payout has no ledger row or reversal would make the balance negative. The action is audited and private scale evidence cleanup is attempted after commit.
-- `DELETE /v1/admin/disputes/{id}/purge` accepts `{ "reason": "...", "confirmation": "DELETE TEST DISPUTE" }`. It deletes only the selected dispute row and records an audit event; the pickup and its wallet balance/transactions remain unchanged. Use pickup purge instead when the entire pickup is test data.
-- `DELETE /v1/admin/users/{id}/purge` accepts `{ "reason": "...", "confirm_email": "..." }`. Only suspended, non-Admin accounts can be deleted, and the exact current email must be supplied. It deletes the account's owned pickups, disputes, wallet entries, profile/KYC records, reverses linked payouts for any other wallet owner, and unassigns that collector from other users' pickups. It records an audit action and attempts to remove private avatar/KYC/evidence files. It refuses ledger links to unrelated pickups and any wallet reversal that would go negative. It never deletes an Admin account or material rates.
+- `DELETE /v1/admin/pickups/{id}` needs no reason field. It soft-removes only pickups still in `SCHEDULED` status, retaining the record and writing an automatic audit entry. In-progress and completed pickups cannot be soft-removed. Removed pickups disappear from household and collector operational views but remain visible in Admin pickup history.
+- `POST /v1/admin/pickups/{id}/purge` needs no reason or typed confirmation field; the Admin UI asks for one clear confirmation. It permanently deletes a selected pickup and its disputes, removes linked wallet ledger rows, and reverses their net amount transactionally. It refuses if a completed payout has no ledger row or reversal would make a balance negative. The action is audited and private scale evidence cleanup is attempted after commit.
+- `DELETE /v1/admin/disputes/{id}/purge` needs no reason or typed confirmation field; the Admin UI asks for one clear confirmation. It deletes only the selected dispute and records an audit event; the pickup and wallet remain unchanged.
+- `DELETE /v1/admin/users/{id}/purge` needs no reason or email field. Any non-Admin account can be deleted directly; the Admin UI asks for confirmation. It deletes owned pickups, disputes, wallet entries, profile/KYC records, reverses linked payouts for any other wallet owner, and unassigns that collector from other users' pickups. It writes a durable audit action and attempts to remove private avatar/KYC/evidence files. It refuses unsafe ledger links and wallet reversals that would go negative. It never deletes an Admin account or material rates. Suspension still requires a reason.
 - Apply `migrations/20261210_admin_test_data_purge.sql` after `migrations/20261209_admin_moderation.sql` before deploying these purge routes. Permanent purge actions are for records confirmed to be disposable test data; Table Editor deletes do not apply the wallet reversal or audit logic.
 - `GET /v1/admin/moderation/history` lists recent suspension, restoration, and pickup removal actions with the acting Admin, target, reason, and time.
 - `PATCH /v1/admin/disputes/{id}/resolve` takes an `action` of `APPROVE`, `ADJUST`, or `SUSPEND`; `ADJUST` also requires a whole-number `adjusted_payout` of zero or more. It returns `dispute_id` and `admin_resolution`.
