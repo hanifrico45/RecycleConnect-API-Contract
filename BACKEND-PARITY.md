@@ -38,8 +38,12 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `GET /v1/admin/users` | Lists non-admin accounts and suspension state for the Admin workspace | Implemented locally; migration, push, and deploy pending |
 | `PATCH /v1/admin/users/{id}/suspension` | Suspends/restores non-admin accounts with a required reason and audit entry | Implemented locally; migration, push, and deploy pending |
 | `DELETE /v1/admin/pickups/{id}` | Soft-removes only a not-yet-started scheduled pickup and audits the reason | Implemented locally; migration, push, and deploy pending |
+| `POST /v1/admin/pickups/{id}/purge` | Permanently purges a selected test pickup, linked disputes/ledger entries, reverses its wallet balance, and records an audit event | Implemented locally; apply purge migration, push, deploy |
+| `DELETE /v1/admin/disputes/{id}/purge` | Deletes a selected test dispute only and preserves its pickup and wallet | Implemented locally; apply purge migration, push, deploy |
+| `DELETE /v1/admin/users/{id}/purge` | Permanently deletes a suspended non-Admin account and its owned test data; preserves other users' pickups and detaches collector assignment | Implemented locally; apply purge migration, push, deploy |
 | `GET /v1/admin/moderation/history` | Lists recent Admin account and pickup moderation actions | Implemented locally; migration, push, and deploy pending |
 | `migrations/20261209_admin_moderation.sql` | Adds suspension state, pickup removal metadata, and Admin action history | Added locally; apply in Supabase before deploying |
+| `migrations/20261210_admin_test_data_purge.sql` | Adds audited Admin action/entity types for permanent test pickup, dispute, and account cleanup | Added locally; apply after the Admin moderation migration |
 | `PATCH /v1/admin/collectors/{id}/registration` | First Admin gate accepts or declines a collector signup/contact review | Implemented locally; migration, push, and deploy pending |
 | `PATCH /v1/admin/collectors/{id}/verify` | Second Admin gate approves, declines, or sends KYC back with a correction reason | Implemented locally; migration, push, and deploy pending |
 | `migrations/20261209_collector_two_stage_review.sql` | Adds first-stage signup status, KYC change-request status, decision history, and widens KYC text fields | Added locally; apply after collector KYC and verification-history migrations |
