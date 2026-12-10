@@ -43,6 +43,11 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `PATCH /v1/admin/collectors/{id}/registration` | First Admin gate accepts or declines a collector signup/contact review | Implemented locally; migration, push, and deploy pending |
 | `PATCH /v1/admin/collectors/{id}/verify` | Second Admin gate approves, declines, or sends KYC back with a correction reason | Implemented locally; migration, push, and deploy pending |
 | `migrations/20261209_collector_two_stage_review.sql` | Adds first-stage signup status, KYC change-request status, decision history, and widens KYC text fields | Added locally; apply after collector KYC and verification-history migrations |
+| `POST /v1/auth/email/change-request` and `POST /v1/auth/email/change-confirm` | Confirm new Collector email, then requeue contact review | Implemented locally; apply profile-security migration, configure Resend, push, deploy |
+| `GET /v1/collectors/profile` | Returns approved KYC profile details, masked NIN, revision, and a short-lived own vehicle-photo link | Updated locally; apply profile-security migration, push, deploy |
+| `POST /v1/collectors/kyc` | Allows an approved collector to submit an updated KYC revision; pickup access pauses while pending | Updated locally; apply profile-security migration, push, deploy |
+| `PATCH /v1/admin/collectors/{id}/verify` and `GET /v1/admin/collectors/history` | Records which KYC revision was approved, declined, or returned for corrections | Updated locally; apply profile-security migration, push, deploy |
+| `migrations/20261210_collector_profile_security.sql` | Adds vehicle make/model, KYC revision history, and hashed email-change tokens | Added locally; apply after collector KYC, verification-history, and two-stage-review migrations |
 
 Email/password is a separately requested extension: the Master PRD and MVP brief specify Google sign-in. Google sign-in remains available, and frontend `main` now calls the email/password routes.
 

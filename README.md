@@ -19,7 +19,7 @@ The repositories do not currently share generated code or runtime dependencies. 
 
 ## Contract status
 
-The contract documents backend `Production`, including the email/password and profile-update routes pushed in commit `dd0be3e`. The frontend consumes the documented routes through its shared client. The latest collection and collector updates use existing backend paths, so no new route was needed. The contract remains documentation; it does not contain either application's code.
+The contract documents backend `Production` and records local, unpushed Collector profile/KYC updates. The new email-confirmation routes, KYC revision changes, and profile-security migration are not live until the backend changes are pushed, the migration is applied in Supabase, and Render deploys them. The frontend consumes these paths through its shared client; its email confirmation page and revised KYC workflow are also local until pushed. The contract remains documentation; it does not contain either application's code.
 
 Supabase hosts PostgreSQL for this project. The local backend's Session pooler connection passed a read-only `SELECT 1` check; the seven expected tables and route-required columns were present, and the material-rates table had four rows. The backend repository has no checked-in database schema/setup script even though `package.json` declares `db:setup`. A deployed backend still needs its own private `DATABASE_URL`; see the unresolved questions in the guide before treating the contract as a production integration agreement.
 
