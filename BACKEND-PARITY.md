@@ -10,6 +10,8 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `migrations/20261208_household_estate_shared_roles.sql` | Adds Household/Estate memberships to one account while preserving Collector/Admin role separation | Added locally; apply in Supabase before deploying auth changes |
 | `POST /v1/auth/admin/login` | Dedicated Admin portal login; general user login refuses Admin accounts | Implemented locally; push and deploy pending |
 | `POST /v1/auth/login` | Email or phone/password login | Present on `Production` (commit `dd0be3e`) |
+| `POST /v1/auth/google` | Fixes Collector Google signup's PostgreSQL `42P08` role-parameter ambiguity; safely handles duplicate-account races and reports setup errors | Implemented locally; push and deploy pending |
+| `migrations/20261210_user_email_length.sql` | Aligns `users.email` with the 254-character limit already accepted by frontend/auth routes | Added locally; apply in Supabase before deploying matching auth code |
 | `PATCH /v1/users/profile` | Update profile fields without rebuilding recurring pickups; Collector can add or correct a contact phone | Household/Estate behavior is present on `Production`; Collector support implemented locally, push and deploy pending |
 | `GET /v1/users/profile` | Return the authenticated user's profile and expiring signed avatar URL | Implemented in local backend checkout; push and deploy pending |
 | `PUT /v1/users/profile/avatar` | Validate and store a private profile image in Supabase Storage | Implemented in local backend checkout; migration, environment settings, push, and deploy pending |
@@ -47,7 +49,7 @@ The API contract describes the linked GitHub backend branch `Production`. The em
 | `PATCH /v1/admin/collectors/{id}/registration` | First Admin gate accepts or declines a collector signup/contact review | Implemented locally; migration, push, and deploy pending |
 | `PATCH /v1/admin/collectors/{id}/verify` | Second Admin gate approves, declines, or sends KYC back with a correction reason | Implemented locally; migration, push, and deploy pending |
 | `migrations/20261209_collector_two_stage_review.sql` | Adds first-stage signup status, KYC change-request status, decision history, and widens KYC text fields | Added locally; apply after collector KYC and verification-history migrations |
-| `POST /v1/auth/email/change-request` and `POST /v1/auth/email/change-confirm` | Confirm new Collector email, then requeue contact review | Implemented locally; apply profile-security migration, configure Resend, push, deploy |
+| `POST /v1/auth/email/change-request` and `POST /v1/auth/email/change-confirm` | Confirm new Household, Estate, or Collector email; requeue Collector contact review | Implemented locally; apply profile-security and email-length migrations, configure Resend, push, deploy |
 | `GET /v1/collectors/profile` | Returns approved KYC profile details, masked NIN, revision, and a short-lived own vehicle-photo link | Updated locally; apply profile-security migration, push, deploy |
 | `POST /v1/collectors/kyc` | Allows an approved collector to submit an updated KYC revision; pickup access pauses while pending | Updated locally; apply profile-security migration, push, deploy |
 | `PATCH /v1/admin/collectors/{id}/verify` and `GET /v1/admin/collectors/history` | Records which KYC revision was approved, declined, or returned for corrections | Updated locally; apply profile-security migration, push, deploy |
