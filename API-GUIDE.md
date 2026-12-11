@@ -12,7 +12,7 @@ The hosted frontend uses `https://recycleconnect-api-2gmy.onrender.com` and igno
 
 Supabase hosts PostgreSQL and private profile-avatar, collector-KYC, and pickup-evidence objects for this project. The backend uses the `pg` driver and reads `DATABASE_URL`; keep the connection string in the backend environment, never in frontend code or a committed `.env` file. The backend ignores `.env`. Storage uses private buckets and the backend-only `SUPABASE_URL` plus one service-key variable: `SUPABASE_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, or `SUPABASE_SERVICE_KEY`. Never put a service key in frontend code or Git. Apply `migrations/20261126_profile_avatar.sql`, `migrations/20261208_collector_kyc_uploads.sql`, `migrations/20261208_collector_verification_history.sql`, and `migrations/20261208_pickup_evidence.sql` after their respective tables exist. Avatar files allow JPEG, PNG, and WebP up to 2 MB; collector KYC accepts JPEG, PNG, WebP, or PDF ID documents and JPEG, PNG, or WebP selfie/vehicle photos, up to 5 MB each. Scale photos accept JPEG, PNG, and WebP up to 5 MB. These objects are private; admins receive short-lived signed URLs when reviewing evidence.
 
-The current auth routes do not use Supabase Auth: Google sign-in and email/password routes issue the backend's own JWT. Supabase Storage is used only by the profile-avatar routes. If the team chooses Supabase Auth, the frontend sign-in flow and backend token verification must be updated together. An API URL or publishable key alone does not connect the existing `pg` database client.
+The current auth routes do not use Supabase Auth: Google sign-in and email/password routes issue the backend's own JWT. Supabase Storage is used for private profile avatars, collector KYC evidence, and collector scale-photo evidence. If the team chooses Supabase Auth, the frontend sign-in flow and backend token verification must be updated together. An API URL or publishable key alone does not connect the existing `pg` database client.
 
 ## Authentication and permissions
 
@@ -58,7 +58,7 @@ Examples:
 
 ## Implemented route inventory
 
-All versioned paths below are under `/v1`. The local frontend and backend updates use the routes listed here. New local backend routes are marked as pending push and deployment in [`BACKEND-PARITY.md`](BACKEND-PARITY.md).
+All versioned paths below are under `/v1`. The remote `Production` baseline checked here is commit `e39b681`. A local, unpushed map-pin privacy change is called out explicitly below and in [`BACKEND-PARITY.md`](BACKEND-PARITY.md).
 
 | Method and path | Permission | Purpose |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ All versioned paths below are under `/v1`. The local frontend and backend update
 | `GET /collectors/profile` | Collector | Read signup/KYC review state, contact and badge status, own vehicle/plate details and colors, revision, masked NIN, and signed vehicle image |
 | `GET /collector/summary` | Approved Collector | Read completed pickup count, total weight, open jobs, and recent completed jobs from PostgreSQL |
 | `GET /collector/history` | Collector | Read that account's pickup history in 50-item pages |
-| `GET /collector/map-pins` | Approved Collector | List eligible pickup pins, optionally by date |
+| `GET /collector/map-pins` | Approved Collector | List eligible pickup pins, optionally by date. The local pending change removes household materials and load-photo fields from this response. |
 | `PATCH /collector/pickups/{id}/status` | Approved Collector | Move a pickup to en route or arrived |
 | `POST /collector/pickups/{id}/scale-photo` | Approved Collector assigned to an arrived pickup | Upload private scale photo evidence; 5 MB max |
 | `POST /collector/pickups/{id}/weigh` | Approved Collector | Record weights and credit household wallet |
@@ -143,7 +143,7 @@ Admin paths require an `ADMIN` JWT. Household dashboard paths require a `HOUSEHO
 
 ### Email/password and profile routes
 
-These routes are available in GitHub `Production` as of commit `dd0be3e` and are called by the frontend shared API client.
+These routes are available in GitHub `Production` at commit `e39b681` and are called by the frontend shared API client.
 
 | Method and path | Permission | Purpose |
 | --- | --- | --- |
@@ -163,11 +163,11 @@ These routes are available in GitHub `Production` as of commit `dd0be3e` and are
 4. Weighing credits the household wallet before user confirmation. The household then sends `THUMBS_UP` or `THUMBS_DOWN`; a thumbs-down creates a dispute for admin review.
 5. Admins review KYC, change rates, inspect daily totals/disputes, and resolve disputes.
 
-The frontend uses a shared browser client for household, collector, and admin routes. Collection confirmation, success, collector dispatch, and weighing screens load data from the dashboard, rates, map-pin, status, and weigh routes listed above. The local change adds `GET /collectors/profile` for collector routing and status, plus `PATCH /auth/password`; they must be pushed and deployed before the hosted frontend can use them. This does not provide the PRD's native Android collector app.
+The frontend uses a shared browser client for household, collector, and admin routes. Collection confirmation, success, collector dispatch, and weighing screens load data from the dashboard, rates, map-pin, status, and weigh routes listed above. The profile and password routes, collector status and KYC routes, and Admin review routes listed above are present on the inspected `Production` branch. This web integration does not provide the PRD's native Android collector app.
 
 ## Behavior and scope caveats
 
-- `GET /collector/map-pins` currently includes pickup materials, address, date, and status in addition to coordinates and ID. The MVP brief says map pins should not reveal materials or weights. Backend behavior must be corrected or the brief owner must explicitly revise that rule before clients rely on pin contents.
+- On remote backend commit `e39b681`, `GET /collector/map-pins` also returns materials and the household's load photo. The current local backend change removes those fields and keeps only pickup ID, coordinates, address, schedule, and status; the address is retained as the operational destination. This privacy change takes effect in the hosted app only after the backend commit is pushed and deployed.
 - Profile avatars use private Supabase Storage objects and expiring signed URLs. The one-off pickup and conditional weigh-photo fields still accept URL references only; the API does not upload or verify those photos. The PRD's camera-only and Cloudinary ≤300 KB rules are not enforced by those flows.
 - Starting a route stores a notification message containing collector name and badge; a collector photo is not part of that notification response. Dashboard data includes the badge, but not a photo URL.
 - Weighing returns integer Naira payout and wallet balance is represented as Naira. The PRD equates one point to one Naira, but the backend has no explicit points field, points ledger, or redemption endpoint. Payment-provider cash-out is explicitly post-MVP.
@@ -178,10 +178,12 @@ The frontend uses a shared browser client for household, collector, and admin ro
 
 ## Team decisions still needed
 
-- The local Supabase schema and material rates were checked; verify the deployed database has the same schema and seed rates before release.
-- Confirm the production/staging URLs and release branch. The PRD names Render/Railway and a production URL, but repository configuration does not establish a deployed service.
+- Database migration files are checked into the backend branch, but this contract cannot prove which have been applied to the deployed Supabase project. Check that project's schema before deploying a migration-dependent backend change.
+- The hosted frontend uses `https://recycleconnect-api-2gmy.onrender.com`; the PRD's `https://api.recycleconnect.ng/v1` remains a separate target URL and is not the configured API base.
 - Confirm email/password signup remains in scope. The MVP source specifies Google sign-in; email/password was added separately by request (see [`BACKEND-PARITY.md`](BACKEND-PARITY.md)).
-- A recent Render Google sign-in returned `401` because the token audience did not match the backend's configured `GOOGLE_CLIENT_ID`. Before release, verify that the actual deployed frontend uses the same web client ID as Render and that its exact origin is authorized in Google Cloud. Keep audience verification enabled.
-- Resolve the map privacy mismatch, live-camera enforcement, scale-photo storage/upload ownership, notification collector-photo requirement, and payout rounding rule.
+- Keep Google token audience verification enabled; the deployed frontend and backend must use the same OAuth web client ID and the Vercel origin must be authorized in Google Cloud.
+- The one-off pickup photo is sent as a compressed data URL and stored in the pickup row, unlike KYC and scale evidence, which use private Storage uploads. Confirm this remains acceptable for the MVP's storage and privacy requirements.
+- The backend validates uploaded image types and ownership, but cannot prove that a photo was captured live by a camera.
+- Confirm the payout rounding rule before using the wallet for real payment settlement.
 - Confirm response fields for raw `user` objects against the deployed database schema; the base schema is not checked into the backend repository.
 

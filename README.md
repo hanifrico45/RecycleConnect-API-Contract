@@ -19,9 +19,9 @@ The repositories do not currently share generated code or runtime dependencies. 
 
 ## Contract status
 
-The contract documents backend `Production` and tracks local Admin cleanup updates. Permanent test pickup/account purge routes require `migrations/20261210_admin_test_data_purge.sql` before deployment. The contract remains documentation; it does not contain either application's code.
+This snapshot was checked against backend `Production` at commit `e39b681` and frontend `main` at commit `da35f8d` on 10 December 2026. The contract remains documentation; it does not contain either application's code. Route availability describes the backend branch. Supabase migration state and Render environment values must be checked in those services separately.
 
-Supabase hosts PostgreSQL for this project. The local backend's Session pooler connection passed a read-only `SELECT 1` check; the seven expected tables and route-required columns were present, and the material-rates table had four rows. The backend repository has no checked-in database schema/setup script even though `package.json` declares `db:setup`. A deployed backend still needs its own private `DATABASE_URL`; see the unresolved questions in the guide before treating the contract as a production integration agreement.
+Supabase hosts PostgreSQL and private media storage. The backend uses the `pg` driver and server-only Storage credentials; it issues its own JWTs rather than using Supabase Auth. The backend branch declares `db:setup`, but the referenced `scripts/setup-db.js` is not tracked, so this npm command does not bootstrap the schema. Use the SQL migrations in the backend repository and verify their state in the intended Supabase project.
 
 ## Updating this contract
 
